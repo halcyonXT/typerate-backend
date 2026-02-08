@@ -1,47 +1,46 @@
 const User = require('../models/user')
+const { check, validationResult } = require('express-validator/check')
 
-exports.userRegisterValidator = (req, res, next) => {
-    // username is not null
-    req.check("username", "Username is required").notEmpty()
-
-    //email is not null, valid and normalized
-    req.check("email", "Email is required").notEmpty()
-    req.check("email", "Invalid email").isEmail()
-
-    req.check("password", "Password is required").notEmpty()
-    req.check("password")
+exports.userRegisterValidator = [
+    check("username", "Username is required").not().isEmpty(),
+    check("username", "Username must be between 4 and 25 characters")
+        .isLength({ min: 4, max: 25 }),
+    check("email", "Email is required").not().isEmpty(),
+    check("email", "Invalid email").isEmail(),
+    check("password", "Password is required").not().isEmpty(),
+    check("password")
         .isLength({ min: 6 })
-        .withMessage("Password must contain more than 6 characters")
-    req.check("password", "Password must have at least 1 uppercase letter, 1 lowercase letter and 1 number")
-        .matches(/^(?=.*\d)(?=.*[a-z])(?=.*[A-Z]).{6,}$/,
-        "i"
-    )
-
-    const errors = req.validationErrors()
-
-    if (errors) {
-        const firstError = errors.map((err) => err.msg)[0]
-
-        return res.status(400).json({
-            error: firstError
-        })
+        .withMessage("Password must contain more than 6 characters"),
+    check("password", "Password must have at least 1 uppercase letter, 1 lowercase letter and 1 number")
+        .matches(/^(?=.*\d)(?=.*[a-z])(?=.*[A-Z]).{6,}$/),
+    (req, res, next) => {
+        const errors = validationResult(req);
+        if (!errors.isEmpty()) {
+            return res.status(400).json({
+                error: errors.array()[0].msg
+            })
+        }
+        next()
     }
-
-    next()
-} 
+]
 
 exports.userById = async (req, res, next) => {
-    User.findById(req._id).exec((err, user) => {
-        if (err || !user) {
+    try {
+        const user = await User.findById(req._id);
+
+        if (!user) {
             return res.status(400).json({
                 error: "User not found"
             })
         }
 
-        //add user object in req with all user infos
         req.user = user
         next()
-    })
+    } catch (err) {
+        return res.status(400).json({
+            error: "User not found"
+        })
+    }
 }
 
 exports.updateGames = async (req, res) => {
@@ -54,7 +53,9 @@ exports.updateGames = async (req, res) => {
             timestamp: req.body.timestamp
         })
         try {
-            for (let item of req.body.missed) {
+            const missed = req.body.missed || []
+            const combinations = req.body.combinations || []
+            for (let item of missed) {
                 if (item.key === " " || item.key === "") {continue}
                 let index = doc.frequentlyMissed.findIndex(el => el.key === item.key)
                 if (index === -1) {
@@ -63,7 +64,7 @@ exports.updateGames = async (req, res) => {
                     doc.frequentlyMissed[index].instances += item.instances
                 }
             }
-            for (let item of req.body.combinations) {
+            for (let item of combinations) {
                 if (item.key1 === '' || item.key2 === '') {continue}
                 let index = doc.missedCombinations.findIndex(el => el.key1 === item.key1 && el.key2 === item.key2)
                 if (index === -1) {
@@ -76,7 +77,7 @@ exports.updateGames = async (req, res) => {
                     doc.missedCombinations[index].impact.sum = total
                 }
             }
-        } catch (ex) {console.log(err)}
+        } catch (ex) {console.log(ex)}
 
         await doc.save()
     } catch (err) {
@@ -115,6 +116,8 @@ exports.resetStats = async (req, res) => {
         let doc = await User.findById(req._id)
         doc.gamesPlayed = []
         doc.badges = []
+        doc.frequentlyMissed = []
+        doc.missedCombinations = []
         await doc.save()
     } catch (err) {
         console.log(err)
@@ -137,7 +140,8 @@ exports.updateBadges = async (req, res) => {
 
 exports.deleteAccount = async (req, res) => {
     try {
-        let doc = await User.findOneAndDelete({_id: req._id})
+        await User.findOneAndDelete({_id: req._id})
+        res.clearCookie("jwt")
     } catch (err) {
         console.log(err)
         return res.status(500).json({error: "Deletion failed"})
@@ -145,10 +149,56 @@ exports.deleteAccount = async (req, res) => {
     return res.status(200).json({message: "Deletion successful"})
 }
 
+exports.updateSettings = async (req, res) => {
+    try {
+        let doc = await User.findById(req._id)
+        if (!doc) {
+            return res.status(400).json({ error: "User not found" })
+        }
+
+        const { display, gameplay } = req.body;
+
+        if (display) {
+            if (display.displayType !== undefined) doc.settings.display.displayType = display.displayType;
+            if (display.theme !== undefined) doc.settings.display.theme = display.theme;
+            if (display.backgroundEffects !== undefined) doc.settings.display.backgroundEffects = display.backgroundEffects;
+            if (display.showPressedKeys !== undefined) doc.settings.display.showPressedKeys = display.showPressedKeys;
+        }
+
+        if (gameplay) {
+            if (gameplay.mode !== undefined) doc.settings.gameplay.mode = gameplay.mode;
+            if (gameplay.acceptanceLeisure !== undefined) doc.settings.gameplay.acceptanceLeisure = gameplay.acceptanceLeisure;
+            if (gameplay.wordCompletion !== undefined) doc.settings.gameplay.wordCompletion = gameplay.wordCompletion;
+            if (gameplay.stopOnIncorrect !== undefined) doc.settings.gameplay.stopOnIncorrect = gameplay.stopOnIncorrect;
+            if (gameplay.hideHeaderDuringGameplay !== undefined) doc.settings.gameplay.hideHeaderDuringGameplay = gameplay.hideHeaderDuringGameplay;
+            if (gameplay.showCountersDuringGameplay !== undefined) doc.settings.gameplay.showCountersDuringGameplay = gameplay.showCountersDuringGameplay;
+            if (gameplay.keyboardLayout !== undefined) doc.settings.gameplay.keyboardLayout = gameplay.keyboardLayout;
+            if (gameplay.playSoundOnIncorrect !== undefined) doc.settings.gameplay.playSoundOnIncorrect = gameplay.playSoundOnIncorrect;
+            if (gameplay.practiceMode !== undefined) doc.settings.gameplay.practiceMode = gameplay.practiceMode;
+            if (gameplay.stopKey !== undefined) doc.settings.gameplay.stopKey = gameplay.stopKey;
+        }
+
+        await doc.save()
+    } catch (err) {
+        console.log(err)
+        return res.status(500).json({ error: "Settings update failed" })
+    }
+    return res.status(200).json({ message: "Settings updated" })
+}
+
 exports.changeUsername = async (req, res) => {
-    const usernameExists = await User.findOne({
-        username: req.body.username
-    })
+    const { username } = req.body;
+
+    if (!username || typeof username !== 'string') {
+        return res.status(400).json({ error: "Username is required" })
+    }
+
+    const trimmed = username.trim();
+    if (trimmed.length < 4 || trimmed.length > 25) {
+        return res.status(400).json({ error: "Username must be between 4 and 25 characters" })
+    }
+
+    const usernameExists = await User.findOne({ username: trimmed })
 
     if (usernameExists) {
         return res.status(403).json({ 
@@ -158,7 +208,7 @@ exports.changeUsername = async (req, res) => {
 
     try {
         let doc = await User.findById({_id: req._id})
-        doc.username = req.body.username
+        doc.username = trimmed
         await doc.save()
     } catch (err) {
         return res.status(500).json({error: "Server error"})
@@ -167,9 +217,18 @@ exports.changeUsername = async (req, res) => {
 }
 
 exports.changeEmail = async (req, res) => {
-    const emailExists = await User.findOne({
-        email: req.body.email
-    })
+    const { email } = req.body;
+
+    if (!email || typeof email !== 'string') {
+        return res.status(400).json({ error: "Email is required" })
+    }
+
+    const emailRegex = /^[\w+\-.]+@[a-z\d\-.]+\.[a-z]+$/i;
+    if (!emailRegex.test(email.trim())) {
+        return res.status(400).json({ error: "Please enter a valid email" })
+    }
+
+    const emailExists = await User.findOne({ email: email.trim().toLowerCase() })
 
     if (emailExists) {
         return res.status(403).json({
@@ -179,7 +238,7 @@ exports.changeEmail = async (req, res) => {
 
     try {
         let doc = await User.findById({_id: req._id})
-        doc.email = req.body.email
+        doc.email = email.trim()
         await doc.save()
     } catch (err) {
         return res.status(500).json({error: "Server error"})

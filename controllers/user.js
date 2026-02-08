@@ -24,76 +24,90 @@ exports.register = async (req, res) => {
         })
     }
 
-    const pusher = req.body
-    pusher.gamesPlayed = []
+    try {
+        const pusher = req.body
+        pusher.gamesPlayed = []
 
-    const user = new User(pusher)
-    await user.save()
+        const user = new User(pusher)
+        await user.save()
 
-    res.status(201).json({
-        message: "Sign up successful! Login to proceed"
-    })
+        res.status(201).json({
+            message: "Sign up successful! Login to proceed"
+        })
+    } catch (err) {
+        return res.status(500).json({
+            error: "Registration failed. Please try again."
+        })
+    }
 }
 
 exports.login = async (req, res) => {
-    // find the user based on the email
     const { email, password } = req.body;
 
-    await User.findOne({email}).exec((err, user) => {
-        if (err || !user) {
+    try {
+        const user = await User.findOne({ email });
+
+        if (!user) {
             return res.status(401).json({
                 error: "Invalid Credentials",
                 causedBy: ["email", "password"]
             })
         }
 
-        //if user is found, we use the authenticate methods
         if (!user.authenticate(password)) {
             return res.status(401).json({
                 error: "Invalid email or password",
                 causedBy: ["email", "password"]
             })
-        }//if pass is incorrect
+        }
 
-        //generate a token with user id and jwt secret
         const token = jwt.sign({ _id: user._id }, process.env.JWT_SECRET, {
             expiresIn: "24h"
         })
 
-        //persist the token as jwt in cookie with empty expiry date
-        res.cookie("jwt", token, {expire: new Date() + 9999, httpOnly: true});
+        res.cookie("jwt", token, {
+            expires: new Date(Date.now() + 24 * 60 * 60 * 1000),
+            httpOnly: true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'lax'
+        });
 
-
-        //return the response with user
         const { username } = user;
         return res.json({
             message: 'Login successful',
             username,
         })
-    })
+    } catch (err) {
+        return res.status(500).json({ error: "Server error" })
+    }
 }
 
 exports.confirmPassword = async (req, res) => {
     const { email, password } = req.body;
 
-    await User.findOne({email}).exec((err, user) => {
-        if (err || !user) {
+    try {
+        const user = await User.findOne({ email });
+
+        if (!user) {
             return res.status(200).json({
                 confirmed: false
             })
         }
 
-        //if user is found, we use the authenticate methods
         if (!user.authenticate(password)) {
             return res.status(200).json({
                 confirmed: false
             })
-        }//if pass is incorrect
+        }
 
         return res.json({
             confirmed: true
         })
-    })
+    } catch (err) {
+        return res.status(200).json({
+            confirmed: false
+        })
+    }
 }
 
 exports.logout = (req, res) => {
@@ -105,7 +119,7 @@ exports.logout = (req, res) => {
 }
 
 exports.getLoggedInUser = (req, res) => {
-    const { username, gamesPlayed, profilePicture, badges, email, frequentlyMissed, missedCombinations } = req.user;
+    const { username, gamesPlayed, profilePicture, badges, email, frequentlyMissed, missedCombinations, settings } = req.user;
     return res.status(200).json({
         message: "User is still logged in",
         username,
@@ -114,6 +128,7 @@ exports.getLoggedInUser = (req, res) => {
         badges,
         email,
         frequentlyMissed,
-        missedCombinations
+        missedCombinations,
+        settings
     })
 }
