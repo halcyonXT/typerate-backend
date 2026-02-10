@@ -1,7 +1,8 @@
 const User = require('../models/user')
 
 exports.searchUsers = async (req, res) => {
-    let query = new RegExp(req.body.query, 'i')
+    const escaped = (req.body.query || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    let query = new RegExp(escaped, 'i')
     try {
         let docs = await User.find({ username: query }, 'username badges profilePicture').exec()
         res.status(200).json(docs)

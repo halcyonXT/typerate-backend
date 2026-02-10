@@ -6,7 +6,7 @@ const morgan =require('morgan')
 const cors = require('cors')
 require("dotenv").config()
 const cookieParser = require("cookie-parser")
-const expressValidator = require("express-validator")
+const rateLimit = require("express-rate-limit")
 const path = require('path')
 // app
 const app = express()
@@ -23,9 +23,17 @@ app.use(cors({origin: true, credentials: true}))
 app.use(json())
 app.use(urlencoded({ extended: false }))
 app.use(cookieParser())
-app.use(expressValidator())
 
-// routess
+const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    message: { error: "Too many attempts, please try again later" }
+})
+app.use("/login", authLimiter)
+app.use("/register", authLimiter)
+app.use("/confirm", authLimiter)
+
+// routes
 const userRoutes = require('./routes/user')
 app.use("/", userRoutes)
 
@@ -38,6 +46,12 @@ if (process.env.NODE_ENV === 'production') {
         res.sendFile(path.resolve(__dirname, 'typing-speed-test', 'dist', 'index.html'))
     })
 }
+
+// global error handler
+app.use((err, req, res, next) => {
+    console.error(err.stack)
+    res.status(500).json({ error: "Internal server error" })
+})
 
 // port
 const port = process.env.PORT || 5173

@@ -3,7 +3,7 @@ const uuidv1 = require('uuidv1')
 const crypto = require('crypto')
 
 
-emailValidator = function(val){
+const emailValidator = function(val){
     return /^[\w+\-.]+@[a-z\d\-.]+\.[a-z]+$/i.test(val);
 }
 
@@ -13,7 +13,7 @@ const userSchema = new mongoose.Schema({
         required: true,
         validate: {
             validator: function(val) {
-                return val.length <= 25 || val.length >= 4 || val.length === 0
+                return val.length >= 4 && val.length <= 25
             },
             message: () => `Username must be between 4 and 25 characters long`
         },
@@ -53,7 +53,27 @@ const userSchema = new mongoose.Schema({
         }
     }],
     profilePicture: String,
-    badges: [String]
+    badges: [String],
+    settings: {
+        display: {
+            displayType: { type: String, default: "stacked" },
+            theme: { type: String, default: "symposium" },
+            backgroundEffects: { type: Boolean, default: false },
+            showPressedKeys: { type: Boolean, default: false },
+        },
+        gameplay: {
+            mode: { type: String, default: "english-medium" },
+            acceptanceLeisure: { type: Boolean, default: false },
+            wordCompletion: { type: String, default: "space" },
+            stopOnIncorrect: { type: Boolean, default: false },
+            hideHeaderDuringGameplay: { type: Boolean, default: false },
+            showCountersDuringGameplay: { type: Boolean, default: false },
+            keyboardLayout: { type: String, default: "default" },
+            playSoundOnIncorrect: { type: Boolean, default: true },
+            practiceMode: { type: Boolean, default: false },
+            stopKey: { type: String, default: "escape" },
+        }
+    }
 }, {
     timestamps: true
 })

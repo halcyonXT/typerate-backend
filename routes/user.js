@@ -16,7 +16,8 @@ const {
     deleteAccount,
     changeUsername,
     changeEmail,
-    resetProfilePicture
+    resetProfilePicture,
+    updateSettings
 } = require("../middlewares/user")
 const {verifyToken} = require("../middlewares/auth")
 const { searchUsers, getTargetUser } = require("../middlewares/users")
@@ -35,7 +36,8 @@ router.patch('/user', verifyToken, updateGames)
 router.delete('/user/stats', verifyToken, resetStats)
 router.delete('/user', verifyToken, deleteAccount)
 router.patch('/user/profilepicture', verifyToken, updateProfilePicture)
-router.get('/user/profilepicture/reset', verifyToken, resetProfilePicture)
+router.patch('/user/profilepicture/reset', verifyToken, resetProfilePicture)
 router.patch('/user/badges', verifyToken, updateBadges)
+router.patch('/user/settings', verifyToken, updateSettings)
 
 module.exports = router;
